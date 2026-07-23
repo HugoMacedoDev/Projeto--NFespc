@@ -1,0 +1,45 @@
+# Environment and credentials
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# Data files (CSVs, Excel, reports containing sensitive/company data)
+*.csv
+*.xlsx
+*.xls
+empresas_nao_encontradas_sieg.txt
+
+# Downloaded files and scratch directories
+downloads/
+scratch/
+temp/
+tmp/
+
+# Python / Caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Virtual Environments
+.venv/
+venv/
+env/
+ENV/
+build/
+dist/
+*.egg-info/
+
+# IDE and Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Operating System files
+.DS_Store
+Thumbs.db
+desktop.ini
