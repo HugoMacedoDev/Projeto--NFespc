@@ -12,14 +12,14 @@ Automação em **Python** utilizando **API REST (SIGA)**, **Playwright (SIEG)** 
   - Filtros flexíveis por **Empresa** (CPF, CNPJ ou Razão Social) e por **Período/Data** (ex: `06/2026`, `2026-06` ou `2026`).
   - Extração de chaves NF-e de Saída (Emissor) e Entrada (Destinatário).
 - 📦 **Organização Automática de Dados**:
-  - Salva planilhas detalhadas em CSV (`UTF-8-SIG`) separando empresas em subpastas estruturadas na pasta `downloads/`.
-  - Exportação consolidada de todas as chaves extraídas (`chaves_nfe_todas_empresas.csv`).
+  - Salva planilhas detalhadas em CSV (`UTF-8-SIG`) separando empresas em subpastas estruturadas na pasta `data/downloads/`.
+  - Exportação consolidada de relatórios na pasta `data/relatorios/`.
 - 🤖 **Automação Web no SIEG com Playwright**:
   - Navegação automática e autologin na plataforma SIEG.
   - Abertura do modal *"BAIXAR NF-E POR CHAVE DE ACESSO"*.
   - Seleção automática do certificado digital correspondente ao **CNPJ** da empresa.
   - Envio seguro de chaves divididas em lotes otimizados (de até 500 chaves por envio).
-  - Registro automático de empresas pendentes/sem certificado no arquivo `empresas_nao_encontradas_sieg.txt`.
+  - Registro automático de empresas pendentes/sem certificado no arquivo `data/relatorios/empresas_nao_encontradas_sieg.txt`.
 
 ---
 
@@ -80,7 +80,7 @@ Você pode executar o projeto de duas formas: no **Modo Completo (Pipeline Únic
 Executa a busca no SIGA e o envio no SIEG em uma única etapa encadeada.
 
 ```bash
-python main.py
+python scripts/main.py
 ```
 
 ---
@@ -91,17 +91,17 @@ python main.py
 Consulta as empresas e extrai as chaves de NF-e via API do SIGA. Permite filtrar por empresa e período diretamente no terminal.
 
 ```bash
-python passo1_siga.py
+python scripts/passo1_siga.py
 ```
-> **Saída:** Cria a estrutura de arquivos na pasta `downloads/` organizando tabelas CSV por empresa e período.
+> **Saída:** Cria a estrutura de arquivos na pasta `data/downloads/` organizando tabelas CSV por empresa e período.
 
 #### 🔹 **Passo 2: Envio em Lote para o SIEG**
 Lê os arquivos baixados pelo Passo 1, seleciona as pastas de empresas e envia as chaves de Saída para o SIEG via automação web.
 
 ```bash
-python passo2_sieg.py
+python scripts/passo2_sieg.py
 ```
-> **Saída:** Transmite as chaves de acesso ao SIEG e grava `empresas_nao_encontradas_sieg.txt` caso alguma empresa não possua certificado ativo cadastrado no SIEG.
+> **Saída:** Transmite as chaves de acesso ao SIEG e grava `data/relatorios/empresas_nao_encontradas_sieg.txt` caso alguma empresa não possua certificado ativo cadastrado no SIEG.
 
 ---
 
@@ -109,17 +109,39 @@ python passo2_sieg.py
 
 ```
 nfe/
-├── config.py                         # Configurações globais, URLs, tokens e seletores da interface
-├── main.py                           # Orquestrador do fluxo completo (SIGA -> SIEG)
-├── passo1_siga.py                    # Passo 1: Consulta API do SIGA com filtros interativos
-├── passo2_sieg.py                    # Passo 2: Envio de chaves ao SIEG via Playwright
-├── siga_service.py                   # Serviço da API REST do SIGA (empresas, NFe, auto-refresh token)
-├── sieg_service.py                   # Serviço de automação web da plataforma SIEG
-├── excel_processor.py                # Utilitário de extração e validação de chaves NFe (44 dígitos)
-├── requirements.txt                  # Dependências do projeto (Playwright, Pandas, Requests, etc.)
-├── .env.example                      # Modelo de arquivo de variáveis de ambiente
-├── .gitignore                        # Regras para ignorar dados sensíveis, logs e planilhas
-└── README.md                         # Documentação do projeto
+├── src/                               # Código fonte modular da aplicação
+│   ├── __init__.py
+│   ├── config.py                      # Configurações globais e mapeamento de caminhos
+│   ├── services/                      # Integrações com APIs externas e plataformas Web
+│   │   ├── __init__.py
+│   │   ├── siga_service.py            # API REST do SIGA (Sefaz-CE) + OAuth2 Refresh
+│   │   └── sieg_service.py            # Automação Web no SIEG com Playwright
+│   └── utils/                         # Utilitários e manipuladores de dados
+│       ├── __init__.py
+│       └── excel_processor.py         # Extração e validação de chaves NFe (44 dígitos)
+│
+├── scripts/                           # PONTOS DE ENTRADA / SCRIPTS EXECUTÁVEIS
+│   ├── main.py                        # Orquestrador do fluxo completo (SIGA -> SIEG)
+│   ├── passo1_siga.py                 # Script Passo 1 (Download e Filtro no SIGA)
+│   └── passo2_sieg.py                 # Script Passo 2 (Envio em lote para o SIEG)
+│
+├── data/                              # DADOS DE ENTRADA E SAÍDA DO SISTEMA
+│   ├── downloads/                     # Subpastas de downloads organizadas por empresa/período
+│   └── relatorios/                    # Relatórios gerados (ex: empresas_nao_encontradas_sieg.txt)
+│
+├── logs/                              # LOGS DE EXECUÇÃO CENTRALIZADOS
+│   ├── automacao_nfe.log
+│   ├── passo1_siga.log
+│   └── passo2_sieg.log
+│
+├── tests/                             # TESTES E SCRIPTS DE TESTE/SCRATCH
+│   ├── test_api.py
+│   └── test_sieg_modal.py
+│
+├── .env.example                       # Modelo de variáveis de ambiente
+├── .gitignore                         # Regras para ignorar dados sensíveis, logs e planilhas
+├── requirements.txt                   # Dependências do projeto
+└── README.md                          # Documentação do projeto
 ```
 
 ---
@@ -127,7 +149,7 @@ nfe/
 ## 🔒 Segurança e Privacidade
 
 O projeto conta com regras estritas no [.gitignore](file:///c:/Users/hugom/Github/nfe/.gitignore) para prevenir o vazamento acidental de credenciais e dados empresariais:
-- **Ignorados pelo Git**: `.env`, arquivos de logs (`*.log`), arquivos de dados (`*.csv`, `*.xlsx`, `*.txt`), pasta `downloads/` e diretórios `scratch/`.
+- **Ignorados pelo Git**: `.env`, diretório `logs/`, pasta de dados `data/`, relatórios e scripts temporários `tests/`.
 - Nunca envie credenciais ou planilhas de clientes para o repositório remoto.
 
 ---

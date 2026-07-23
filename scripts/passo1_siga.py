@@ -7,16 +7,21 @@ from typing import List, Dict, Any
 import pandas as pd
 import requests
 
-from config import SIGA_BASE_URL, SIGA_TOKEN_URL, DOWNLOADS_DIR, SIGA_ACCESS_TOKEN, SIGA_REFRESH_TOKEN
-from siga_service import SigaServiceAPI
-from excel_processor import ExcelProcessor
+# Adiciona a raiz do repositório ao sys.path
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from src.config import SIGA_BASE_URL, SIGA_TOKEN_URL, DOWNLOADS_DIR, SIGA_ACCESS_TOKEN, SIGA_REFRESH_TOKEN, LOGS_DIR
+from src.services.siga_service import SigaServiceAPI
+from src.utils.excel_processor import ExcelProcessor
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s",
     handlers=[
         logging.StreamHandler(sys.stdout),
-        logging.FileHandler("passo1_siga.log", encoding="utf-8")
+        logging.FileHandler(LOGS_DIR / "passo1_siga.log", encoding="utf-8")
     ]
 )
 logger = logging.getLogger("Passo1SIGA")

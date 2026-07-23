@@ -5,8 +5,8 @@ from pathlib import Path
 from typing import List, Dict, Any, Optional
 import requests
 
-from config import SIGA_BASE_URL, SIGA_TOKEN_URL, DOWNLOADS_DIR
-from excel_processor import ExcelProcessor
+from src.config import SIGA_BASE_URL, SIGA_TOKEN_URL, DOWNLOADS_DIR, BASE_DIR
+from src.utils.excel_processor import ExcelProcessor
 
 logger = logging.getLogger(__name__)
 
@@ -150,7 +150,7 @@ class SigaServiceAPI:
 
     def _salvar_tokens_no_env(self, access_token: str, refresh_token: str):
         """Atualiza o arquivo .env com os novos tokens."""
-        env_path = Path(__file__).resolve().parent / ".env"
+        env_path = BASE_DIR / ".env"
         try:
             if env_path.exists():
                 content = env_path.read_text(encoding="utf-8")

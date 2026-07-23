@@ -7,16 +7,24 @@ from typing import List, Dict, Any, Optional
 import pandas as pd
 from playwright.sync_api import sync_playwright, Page
 
-from config import SIEG_BASE_URL, SIEG_USERNAME, SIEG_PASSWORD, DOWNLOADS_DIR, BROWSER_TIMEOUT, HEADLESS
-from excel_processor import ExcelProcessor
-from sieg_service import SiegService
+# Adiciona a raiz do repositório ao sys.path
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from src.config import (
+    SIEG_BASE_URL, SIEG_USERNAME, SIEG_PASSWORD, DOWNLOADS_DIR,
+    RELATORIOS_DIR, BROWSER_TIMEOUT, HEADLESS, LOGS_DIR
+)
+from src.utils.excel_processor import ExcelProcessor
+from src.services.sieg_service import SiegService
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s",
     handlers=[
         logging.StreamHandler(sys.stdout),
-        logging.FileHandler("passo2_sieg.log", encoding="utf-8")
+        logging.FileHandler(LOGS_DIR / "passo2_sieg.log", encoding="utf-8")
     ]
 )
 logger = logging.getLogger("Passo2SIEG")
@@ -83,8 +91,8 @@ def executar_passo2():
 
     logger.info(f"Localizadas {len(pastas_empresas)} pastas de empresas para verificar no SIEG.")
 
-    # Arquivo para registrar empresas sem certificado no SIEG
-    path_nao_encontradas = Path("empresas_nao_encontradas_sieg.txt")
+    # Arquivo para registrar empresas sem certificado no SIEG (salvo em data/relatorios/)
+    path_nao_encontradas = RELATORIOS_DIR / "empresas_nao_encontradas_sieg.txt"
     if not path_nao_encontradas.exists():
         path_nao_encontradas.write_text("CNPJ;RAZAO_SOCIAL;MOTIVO\n", encoding="utf-8")
 
@@ -194,7 +202,7 @@ def executar_passo2():
                     with open(path_nao_encontradas, "a", encoding="utf-8") as f:
                         f.write(f"{cnpj_digits};{razao_social};Certificado nao cadastrado no SIEG\n")
                     
-                    logger.info(f"   📝 Registrado em '{path_nao_encontradas.name}'")
+                    logger.info(f"   📝 Registrado em '{path_nao_encontradas.resolve()}'")
 
                     # Fecha o modal de forma segura (cancelar ou tecla ESC)
                     try:

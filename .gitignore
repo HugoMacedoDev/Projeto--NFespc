@@ -4,16 +4,19 @@
 !.env.example
 
 # Logs
+logs/
 *.log
 
-# Data files (CSVs, Excel, reports containing sensitive/company data)
+# Data and Outputs (CSVs, Excel, downloads, relatorios)
+data/
 *.csv
 *.xlsx
 *.xls
-empresas_nao_encontradas_sieg.txt
+*.txt
+!requirements.txt
+!README.md
 
-# Downloaded files and scratch directories
-downloads/
+# Scratch & Tests output
 scratch/
 temp/
 tmp/

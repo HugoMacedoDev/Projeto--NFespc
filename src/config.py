@@ -2,12 +2,21 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 
-# Carrega variáveis de ambiente de um arquivo .env se existir
+# Carrega variáveis de ambiente de um arquivo .env na raiz do projeto se existir
 load_dotenv()
 
-BASE_DIR = Path(__file__).resolve().parent
-DOWNLOADS_DIR = BASE_DIR / "downloads"
-DOWNLOADS_DIR.mkdir(exist_ok=True)
+# Caminhos base da aplicação
+BASE_DIR = Path(__file__).resolve().parent.parent
+DATA_DIR = BASE_DIR / "data"
+DOWNLOADS_DIR = DATA_DIR / "downloads"
+RELATORIOS_DIR = DATA_DIR / "relatorios"
+LOGS_DIR = BASE_DIR / "logs"
+
+# Cria diretórios essenciais caso não existam
+DATA_DIR.mkdir(exist_ok=True)
+DOWNLOADS_DIR.mkdir(parents=True, exist_ok=True)
+RELATORIOS_DIR.mkdir(parents=True, exist_ok=True)
+LOGS_DIR.mkdir(parents=True, exist_ok=True)
 
 # SIGA - URLs e Configurações de API
 SIGA_BASE_URL = os.getenv("SIGA_BASE_URL", "https://siga.sefaz.ce.gov.br")
@@ -25,7 +34,7 @@ SIEG_PASSWORD = os.getenv("SIEG_PASSWORD", "")
 HEADLESS = os.getenv("HEADLESS", "false").lower() == "true"
 BROWSER_TIMEOUT = int(os.getenv("BROWSER_TIMEOUT", "30000")) # ms
 
-# Seletores do SIEG (Interface Web baseada nos prints)
+# Seletores do SIEG
 SIEG_SELECTORS = {
     "menu_baixar_por_chave": "text=BAIXAR NF-E POR CHAVE DE ACESSO",
     "modal_certificados_dropdown": "select:has-option('- Certificados Cadastrados -')",

@@ -2,8 +2,8 @@ import logging
 import time
 from typing import List, Optional
 from playwright.sync_api import Page, ElementHandle
-from config import SIEG_BASE_URL, BROWSER_TIMEOUT
-from excel_processor import ExcelProcessor
+from src.config import SIEG_BASE_URL, BROWSER_TIMEOUT
+from src.utils.excel_processor import ExcelProcessor
 
 logger = logging.getLogger(__name__)
 

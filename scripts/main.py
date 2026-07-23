@@ -4,30 +4,30 @@ from pathlib import Path
 from typing import List, Dict, Any
 from playwright.sync_api import sync_playwright
 
-from config import (
-    HEADLESS, BROWSER_TIMEOUT, SIEG_BASE_URL, SIEG_USERNAME, SIEG_PASSWORD,
-    SIGA_ACCESS_TOKEN, SIGA_REFRESH_TOKEN
-)
-from excel_processor import ExcelProcessor
-from siga_service import SigaServiceAPI
-from sieg_service import SiegService
+# Adiciona a raiz do repositório ao sys.path
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
 
-# Configuração de logging no terminal e em arquivo log
+from src.config import (
+    HEADLESS, BROWSER_TIMEOUT, SIEG_BASE_URL, SIEG_USERNAME, SIEG_PASSWORD,
+    SIGA_ACCESS_TOKEN, SIGA_REFRESH_TOKEN, LOGS_DIR
+)
+from src.utils.excel_processor import ExcelProcessor
+from src.services.siga_service import SigaServiceAPI
+from src.services.sieg_service import SiegService
+
+# Configuração de logging no terminal e na pasta logs/
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     handlers=[
         logging.StreamHandler(sys.stdout),
-        logging.FileHandler("automacao_nfe.log", encoding="utf-8")
+        logging.FileHandler(LOGS_DIR / "automacao_nfe.log", encoding="utf-8")
     ]
 )
 logger = logging.getLogger("OrquestradorNFe")
 
-
-# Token colado pelo usuário como fallback caso não esteja no config/env
-TOKEN_EXEMPLO = (
-    "eyJhbGciOiJSUzI1NiIsInR5cCIgOiAiSldUIiwia2lkIiA6ICIyWEptZFlLMkhTZS1qQWQ3VnlzVURqbDFWZG1DSHBvei15eVpfX2dCTmJZIn0..."
-)
 
 def executar_pipeline():
     logger.info("=== INICIANDO FLUXO AUTOMATIZADO (SIGA API -> SIEG PLAYWRIGHT) ===")
