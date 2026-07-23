@@ -1,42 +1,137 @@
-# Automação SIGA (Sefaz-CE) -> SIEG
+# 🚀 Automação SIGA (Sefaz-CE) ➔ SIEG
 
-Automação desenvolvida em **Python** utilizando **Playwright** e **Pandas** para capturar relatórios de NFe de Saída e Entrada no portal **SIGA (Sefaz-CE)** e enviar automaticamente as chaves de acesso para o sistema **SIEG**.
-
----
-
-## 🛠️ Requisitos
-
-- Python 3.8+ instalado.
-- Playwright instalado com os navegadores do Chromium.
+Automação em **Python** utilizando **API REST (SIGA)**, **Playwright (SIEG)** e **Pandas** para consultar relatórios de NF-e (Saída/Emissor e Entrada/Destinatário) no portal **SIGA (Sefaz-CE)** e enviar automaticamente as chaves de acesso de 44 dígitos para o sistema **SIEG**.
 
 ---
 
-## 🚀 Como Instalar e Executar
+## ⚡ Funcionalidades Principais
 
-1. **Instale as dependências Python**:
+- 🔄 **Integração via API REST com o SIGA (Sefaz-CE)**:
+  - Autenticação e renovação automática de Token Bearer OAuth2 (`access_token` / `refresh_token`).
+  - Consulta rápida de contribuintes/empresas vinculadas.
+  - Filtros flexíveis por **Empresa** (CPF, CNPJ ou Razão Social) e por **Período/Data** (ex: `06/2026`, `2026-06` ou `2026`).
+  - Extração de chaves NF-e de Saída (Emissor) e Entrada (Destinatário).
+- 📦 **Organização Automática de Dados**:
+  - Salva planilhas detalhadas em CSV (`UTF-8-SIG`) separando empresas em subpastas estruturadas na pasta `downloads/`.
+  - Exportação consolidada de todas as chaves extraídas (`chaves_nfe_todas_empresas.csv`).
+- 🤖 **Automação Web no SIEG com Playwright**:
+  - Navegação automática e autologin na plataforma SIEG.
+  - Abertura do modal *"BAIXAR NF-E POR CHAVE DE ACESSO"*.
+  - Seleção automática do certificado digital correspondente ao **CNPJ** da empresa.
+  - Envio seguro de chaves divididas em lotes otimizados (de até 500 chaves por envio).
+  - Registro automático de empresas pendentes/sem certificado no arquivo `empresas_nao_encontradas_sieg.txt`.
+
+---
+
+## 🛠️ Requisitos Prévios
+
+- **Python 3.8+** instalado.
+- **Navegador Chromium** (para Playwright).
+- Token de Acesso ao portal SIGA (ou credenciais cadastradas no `.env`).
+
+---
+
+## 💻 Instalação
+
+1. **Clone o repositório ou baixe os arquivos**:
+   ```bash
+   git clone <URL_DO_REPOSITORIO>
+   cd nfe
+   ```
+
+2. **Instale as dependências do Python**:
    ```bash
    pip install -r requirements.txt
    ```
 
-2. **Instale os navegadores do Playwright**:
+3. **Instale os navegadores do Playwright**:
    ```bash
-   python -m playwright install
+   python -m playwright install chromium
    ```
 
-3. **Configuração (Opcional)**:
-   Copie `.env.example` para `.env` e preencha suas credenciais caso deseje autenticação automática, ou deixe em branco para realizar o login manualmente no navegador que abrirá.
-
-4. **Execute o Script Principal**:
+4. **Configuração de Variáveis de Ambiente (`.env`)**:
+   Copie o arquivo `.env.example` para `.env` e preencha as suas credenciais:
    ```bash
-   python main.py
+   cp .env.example .env
+   ```
+   No arquivo `.env`, ajuste as credenciais do SIGA e do SIEG conforme necessário:
+   ```env
+   # Credenciais / Tokens do SIGA (Sefaz-CE)
+   SIGA_ACCESS_TOKEN=seu_access_token
+   SIGA_REFRESH_TOKEN=seu_refresh_token
+
+   # Credenciais do SIEG
+   SIEG_BASE_URL=https://app.sieg.com
+   SIEG_USERNAME=seu_usuario_sieg
+   SIEG_PASSWORD=sua_senha_sieg
+
+   # Configurações do Navegador
+   HEADLESS=false
+   BROWSER_TIMEOUT=30000
    ```
 
 ---
 
-## 📂 Estrutura dos Arquivos
+## 🚀 Como Executar
 
-- [main.py](file:///c:/Users/hugom/Github/nfe/main.py): Script orquestrador do fluxo.
-- [siga_service.py](file:///c:/Users/hugom/Github/nfe/siga_service.py): Captura empresas e baixa planilhas NFe do SIGA.
-- [excel_processor.py](file:///c:/Users/hugom/Github/nfe/excel_processor.py): Extrai e valida chaves NFe de 44 dígitos (.xlsx / .csv).
-- [sieg_service.py](file:///c:/Users/hugom/Github/nfe/sieg_service.py): Automatiza o modal "BAIXAR NF-E POR CHAVE DE ACESSO" no SIEG.
-- [config.py](file:///c:/Users/hugom/Github/nfe/config.py): URLs, caminhos de diretório e seletores da interface.
+Você pode executar o projeto de duas formas: no **Modo Completo (Pipeline Único)** ou no **Modo em 2 Passos (Recomendado para inspeção/controle)**.
+
+### Opção 1: Modo Completo (Orquestrador Único)
+Executa a busca no SIGA e o envio no SIEG em uma única etapa encadeada.
+
+```bash
+python main.py
+```
+
+---
+
+### Opção 2: Modo em 2 Passos (Passo a Passo)
+
+#### 🔹 **Passo 1: Extração e Filtro no SIGA**
+Consulta as empresas e extrai as chaves de NF-e via API do SIGA. Permite filtrar por empresa e período diretamente no terminal.
+
+```bash
+python passo1_siga.py
+```
+> **Saída:** Cria a estrutura de arquivos na pasta `downloads/` organizando tabelas CSV por empresa e período.
+
+#### 🔹 **Passo 2: Envio em Lote para o SIEG**
+Lê os arquivos baixados pelo Passo 1, seleciona as pastas de empresas e envia as chaves de Saída para o SIEG via automação web.
+
+```bash
+python passo2_sieg.py
+```
+> **Saída:** Transmite as chaves de acesso ao SIEG e grava `empresas_nao_encontradas_sieg.txt` caso alguma empresa não possua certificado ativo cadastrado no SIEG.
+
+---
+
+## 📂 Estrutura do Projeto
+
+```
+nfe/
+├── config.py                         # Configurações globais, URLs, tokens e seletores da interface
+├── main.py                           # Orquestrador do fluxo completo (SIGA -> SIEG)
+├── passo1_siga.py                    # Passo 1: Consulta API do SIGA com filtros interativos
+├── passo2_sieg.py                    # Passo 2: Envio de chaves ao SIEG via Playwright
+├── siga_service.py                   # Serviço da API REST do SIGA (empresas, NFe, auto-refresh token)
+├── sieg_service.py                   # Serviço de automação web da plataforma SIEG
+├── excel_processor.py                # Utilitário de extração e validação de chaves NFe (44 dígitos)
+├── requirements.txt                  # Dependências do projeto (Playwright, Pandas, Requests, etc.)
+├── .env.example                      # Modelo de arquivo de variáveis de ambiente
+├── .gitignore                        # Regras para ignorar dados sensíveis, logs e planilhas
+└── README.md                         # Documentação do projeto
+```
+
+---
+
+## 🔒 Segurança e Privacidade
+
+O projeto conta com regras estritas no [.gitignore](file:///c:/Users/hugom/Github/nfe/.gitignore) para prevenir o vazamento acidental de credenciais e dados empresariais:
+- **Ignorados pelo Git**: `.env`, arquivos de logs (`*.log`), arquivos de dados (`*.csv`, `*.xlsx`, `*.txt`), pasta `downloads/` e diretórios `scratch/`.
+- Nunca envie credenciais ou planilhas de clientes para o repositório remoto.
+
+---
+
+## 📝 Licença e Uso
+
+Desenvolvido para automação fiscal e contábil.
