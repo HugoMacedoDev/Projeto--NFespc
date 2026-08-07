@@ -90,6 +90,9 @@ python scripts/main.py
 #### 🔹 **Passo 1: Extração e Filtro no SIGA**
 Consulta as empresas e extrai as chaves de NF-e via API do SIGA. Permite filtrar por empresa e período diretamente no terminal.
 
+
+
+
 ```bash
 python scripts/passo1_siga.py
 ```

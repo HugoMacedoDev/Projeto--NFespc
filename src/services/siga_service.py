@@ -244,10 +244,22 @@ class SigaServiceAPI:
 
         return empresas
 
+    @staticmethod
+    def is_nfe_autorizada(item: dict) -> bool:
+        """
+        Verifica se a NF-e possui status AUTORIZADA.
+        Retorna True para codResultadoProcessamento == 100/150 ou resultadoProcessamento contendo 'AUTORIZAD'.
+        """
+        if not isinstance(item, dict):
+            return False
+        resultado = str(item.get("resultadoProcessamento", "")).upper()
+        codigo = str(item.get("codResultadoProcessamento", "")).strip()
+        return "AUTORIZAD" in resultado or codigo in ["100", "150"]
+
     def obter_chaves_nfe_empresa(self, empresa: Dict[str, Any]) -> List[str]:
         """
         Consulta as NFes de Entrada e Saída da empresa diretamente na API REST v1 do SIGA.
-        Retorna a lista de chaves de 44 dígitos encontradas.
+        Retorna a lista de chaves de 44 dígitos apenas das NF-es autorizadas.
         """
         self.renovar_token_se_necessario()
 
@@ -260,26 +272,51 @@ class SigaServiceAPI:
         tipos_operacao = ["SAIDA", "ENTRADA"]
 
         for tipo in tipos_operacao:
-            url = f"{SIGA_BASE_URL}/api/v1/unidades/{cnpj_digits}/documentos-fiscais/nf-e?size=500&page=1&sort=datEmissao,asc&tipo-operacao={tipo}"
-            logger.info(f"Requisitando NFe de {tipo}: {url}")
+            page = 0
+            lista_nfe_todas_paginas = []
+            while True:
+                url = f"{SIGA_BASE_URL}/api/v1/unidades/{cnpj_digits}/documentos-fiscais/nf-e?size=500&page={page}&sort=datEmissao,asc&tipo-operacao={tipo}"
+                logger.info(f"Requisitando NFe de {tipo} (página {page}): {url}")
 
-            try:
-                res = self.session.get(url, timeout=20)
-                if res.status_code == 401 and self.refresh_token:
-                    if self.renovar_token():
-                        res = self.session.get(url, timeout=20)
+                try:
+                    res = self.session.get(url, timeout=20)
+                    if res.status_code == 401 and self.refresh_token:
+                        if self.renovar_token():
+                            res = self.session.get(url, timeout=20)
 
-                if res.status_code == 200:
-                    # Varre a resposta JSON completa em busca de qualquer chave de 44 dígitos
-                    chaves_raw = regex_chave.findall(res.text)
-                    chaves_encontradas.update(chaves_raw)
-                    logger.info(f"NFe {tipo}: {len(chaves_raw)} chaves encontradas na resposta da API.")
-                else:
-                    logger.warning(f"NFe {tipo} retornou status HTTP {res.status_code} para {cnpj_digits}")
+                    if res.status_code == 200:
+                        data_json = res.json()
+                        lista_page = data_json.get("data", []) if isinstance(data_json, dict) else (data_json if isinstance(data_json, list) else [])
 
-            except Exception as e:
-                logger.error(f"Erro ao consultar NFe {tipo} para {cnpj_digits}: {e}")
+                        if not isinstance(lista_page, list) or len(lista_page) == 0:
+                            break
+
+                        lista_nfe_todas_paginas.extend(lista_page)
+                        if len(lista_page) < 500:
+                            break
+                        page += 1
+                    else:
+                        logger.warning(f"NFe {tipo} retornou status HTTP {res.status_code} para {cnpj_digits} na página {page}")
+                        break
+
+                except Exception as e:
+                    logger.error(f"Erro ao consultar NFe {tipo} para {cnpj_digits} na página {page}: {e}")
+                    break
+
+            chaves_tipo = set()
+            for item in lista_nfe_todas_paginas:
+                if isinstance(item, dict) and self.is_nfe_autorizada(item):
+                    chave = item.get("chaveAcesso") or item.get("chave")
+                    if not chave:
+                        matches = regex_chave.findall(str(item))
+                        if matches:
+                            chave = matches[0]
+                    if chave and len(chave) == 44:
+                        chaves_tipo.add(chave)
+
+            chaves_encontradas.update(chaves_tipo)
+            logger.info(f"NFe {tipo}: {len(chaves_tipo)} chaves AUTORIZADAS encontradas (de {len(lista_nfe_todas_paginas)} notas no total).")
 
         result = sorted(list(chaves_encontradas))
-        logger.info(f"Total para {razao}: {len(result)} chaves NFe únicas de 44 dígitos.")
+        logger.info(f"Total para {razao}: {len(result)} chaves NFe autorizadas de 44 dígitos.")
         return result

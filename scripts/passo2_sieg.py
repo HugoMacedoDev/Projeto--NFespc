@@ -91,10 +91,15 @@ def executar_passo2():
 
     logger.info(f"Localizadas {len(pastas_empresas)} pastas de empresas para verificar no SIEG.")
 
-    # Arquivo para registrar empresas sem certificado no SIEG (salvo em data/relatorios/)
+    # Arquivos para registrar pendências (salvos em data/relatorios/)
+    path_sem_chaves = RELATORIOS_DIR / "empresas_sem_chaves.txt"
+    path_sem_certificado = RELATORIOS_DIR / "empresas_sem_certificado_sieg.txt"
     path_nao_encontradas = RELATORIOS_DIR / "empresas_nao_encontradas_sieg.txt"
-    if not path_nao_encontradas.exists():
-        path_nao_encontradas.write_text("CNPJ;RAZAO_SOCIAL;MOTIVO\n", encoding="utf-8")
+    path_relatorio_csv = RELATORIOS_DIR / "relatorio_status_sieg.csv"
+
+    for path_txt in [path_sem_chaves, path_sem_certificado, path_nao_encontradas]:
+        if not path_txt.exists():
+            path_txt.write_text("CNPJ;RAZAO_SOCIAL;MOTIVO\n", encoding="utf-8")
 
     with sync_playwright() as p:
         logger.info("Iniciando navegador Chrome para o SIEG...")
@@ -139,50 +144,76 @@ def executar_passo2():
 
             logger.info(f"\n[{idx}/{len(pastas_empresas)}] Verificando empresa: {razao_social} ({cnpj_digits})")
 
-            # 1. Carrega chaves de NFe de Saída (Emissor) da empresa
-            chaves_saida = []
+            # 1. Carrega todas as chaves de NFe da empresa (Saída e Destinatário)
+            chaves_empresa = []
             
-            # Tenta carregar do nfe_emissor.csv
             file_emissor = pasta / "nfe_emissor.csv"
+            file_destinatario = pasta / "nfe_destinatario.csv"
             file_chaves = pasta / "chaves_nfe.csv"
+            file_txt = pasta / "chaves_nfe.txt"
 
             if file_emissor.exists():
                 try:
-                    df = pd.read_csv(file_emissor, dtype=str, sep=";")
-                    chaves_saida = ExcelProcessor.extract_nfe_keys_from_file(file_emissor)
+                    chaves_empresa.extend(ExcelProcessor.extract_nfe_keys_from_file(file_emissor))
                 except Exception as e:
                     logger.debug(f"Erro ao ler {file_emissor}: {e}")
 
-            if not chaves_saida and file_chaves.exists():
+            if file_destinatario.exists():
+                try:
+                    chaves_empresa.extend(ExcelProcessor.extract_nfe_keys_from_file(file_destinatario))
+                except Exception as e:
+                    logger.debug(f"Erro ao ler {file_destinatario}: {e}")
+
+            if not chaves_empresa and file_chaves.exists():
                 try:
                     df = pd.read_csv(file_chaves, dtype=str, sep=";")
-                    if "TIPO_OPERACAO" in df.columns:
-                        df_saida = df[df["TIPO_OPERACAO"] == "EMISSOR"]
-                        chaves_saida = df_saida["CHAVE_NFE"].dropna().unique().tolist()
-                    else:
-                        chaves_saida = df["CHAVE_NFE"].dropna().unique().tolist()
+                    if "CHAVE_NFE" in df.columns:
+                        chaves_empresa.extend(df["CHAVE_NFE"].dropna().unique().tolist())
                 except Exception as e:
                     logger.debug(f"Erro ao ler {file_chaves}: {e}")
 
-            if not chaves_saida:
-                logger.info(f"   ℹ️ Nenhuma chave de NFe de Saída encontrada para {razao_social}.")
+            if not chaves_empresa and file_txt.exists():
+                try:
+                    content = file_txt.read_text(encoding="utf-8")
+                    chaves_empresa.extend(re.findall(r"\b\d{44}\b", content))
+                except Exception as e:
+                    logger.debug(f"Erro ao ler {file_txt}: {e}")
+
+            # Remove duplicatas preservando a ordem
+            vistos_chaves = set()
+            chaves_totais = []
+            for c in chaves_empresa:
+                if c not in vistos_chaves:
+                    vistos_chaves.add(c)
+                    chaves_totais.append(c)
+
+            if not chaves_totais:
+                logger.info(f"   ℹ️ Nenhuma chave de NFe encontrada para {razao_social}.")
+                
+                # Registra no arquivo de empresas sem chaves
+                with open(path_sem_chaves, "a", encoding="utf-8") as f:
+                    f.write(f"{cnpj_digits};{razao_social};Sem chaves de NFe\n")
+
                 relatorio_sieg.append({
                     "CNPJ": cnpj_digits,
                     "RAZAO": razao_social,
-                    "STATUS": "Sem chaves de saída",
+                    "STATUS": "Sem chaves",
+                    "MOTIVO": "Nenhuma chave de NFe encontrada no SIGA",
                     "TOTAL_CHAVES": 0
                 })
                 continue
 
-            logger.info(f"   🔑 Encontradas {len(chaves_saida)} chaves de NFe de Saída.")
+            logger.info(f"   🔑 Encontradas {len(chaves_totais)} chaves de NFe (Saída / Destinatário).")
 
             # 2. Divide as chaves em lotes de no máximo 500 chaves (limite do SIEG é 800)
             TAMANHO_LOTE = 500
-            lotes_chaves = [chaves_saida[i:i + TAMANHO_LOTE] for i in range(0, len(chaves_saida), TAMANHO_LOTE)]
+            lotes_chaves = [chaves_totais[i:i + TAMANHO_LOTE] for i in range(0, len(chaves_totais), TAMANHO_LOTE)]
             
             logger.info(f"   📦 Dividido em {len(lotes_chaves)} lote(s) de até {TAMANHO_LOTE} chaves.")
 
             lotes_com_sucesso = 0
+            cert_falhou = False
+
             for idx_lote, lote in enumerate(lotes_chaves, start=1):
                 logger.info(f"   -> Processando Lote [{idx_lote}/{len(lotes_chaves)}] com {len(lote)} chaves...")
 
@@ -197,12 +228,15 @@ def executar_passo2():
 
                 if not cert_encontrado:
                     logger.warning(f"   ⚠️ CERTIFICADO NÃO ENCONTRADO NO SIEG: {razao_social} ({cnpj_digits})")
+                    cert_falhou = True
                     
-                    # Registra no arquivo de empresas não encontradas
+                    # Registra nos arquivos de empresas sem certificado
+                    with open(path_sem_certificado, "a", encoding="utf-8") as f:
+                        f.write(f"{cnpj_digits};{razao_social};Certificado nao cadastrado no SIEG\n")
                     with open(path_nao_encontradas, "a", encoding="utf-8") as f:
                         f.write(f"{cnpj_digits};{razao_social};Certificado nao cadastrado no SIEG\n")
                     
-                    logger.info(f"   📝 Registrado em '{path_nao_encontradas.resolve()}'")
+                    logger.info(f"   📝 Registrado em '{path_sem_certificado.resolve()}'")
 
                     # Fecha o modal de forma segura (cancelar ou tecla ESC)
                     try:
@@ -224,17 +258,34 @@ def executar_passo2():
                 
                 time.sleep(1)
 
-            relatorio_sieg.append({
-                "CNPJ": cnpj_digits,
-                "RAZAO": razao_social,
-                "STATUS": f"Sucesso ({lotes_com_sucesso}/{len(lotes_chaves)} lotes)",
-                "TOTAL_CHAVES": len(chaves_saida)
-            })
+            if cert_falhou:
+                relatorio_sieg.append({
+                    "CNPJ": cnpj_digits,
+                    "RAZAO": razao_social,
+                    "STATUS": "Certificado não encontrado",
+                    "MOTIVO": "Certificado nao cadastrado no SIEG",
+                    "TOTAL_CHAVES": len(chaves_totais)
+                })
+            else:
+                relatorio_sieg.append({
+                    "CNPJ": cnpj_digits,
+                    "RAZAO": razao_social,
+                    "STATUS": f"Sucesso ({lotes_com_sucesso}/{len(lotes_chaves)} lotes)",
+                    "MOTIVO": "OK",
+                    "TOTAL_CHAVES": len(chaves_totais)
+                })
+
+        # Salva o relatório consolidado final em CSV
+        if relatorio_sieg:
+            df_relatorio = pd.DataFrame(relatorio_sieg)
+            df_relatorio.to_csv(path_relatorio_csv, index=False, encoding="utf-8-sig", sep=";")
 
         # Resumo final do Passo 2
         print("\n" + "=" * 75)
         print("PASSO 2 CONCLUIDO COM SUCESSO!")
-        print(f"Empresas Sem Certificado no SIEG salvas em: {path_nao_encontradas.resolve()}")
+        print(f"1. Empresas Sem Chaves salvas em:            {path_sem_chaves.resolve()}")
+        print(f"2. Empresas Sem Certificado salvas em:       {path_sem_certificado.resolve()}")
+        print(f"3. Relatorio Consolidado CSV salvo em:      {path_relatorio_csv.resolve()}")
         print("=" * 75 + "\n")
 
         browser.close()
